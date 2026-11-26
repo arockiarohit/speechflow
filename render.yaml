@@ -1,0 +1,52 @@
+databases:
+  - name: speechflow-db
+    databaseName: speechflow
+    user: speechflow
+    plan: free
+
+services:
+  # FastAPI + WebSocket backend
+  - type: web
+    name: speechflow-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: speechflow-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRANSCRIPTION_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: ALLOWED_ORIGIN_REGEX
+        value: "https://.*\\.onrender\\.com"
+
+  # React + Vite frontend
+  - type: web
+    name: speechflow-web
+    runtime: static
+    plan: free
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: speechflow-api
+          property: host
